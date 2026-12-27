@@ -2,7 +2,7 @@
 
 A server + client mod for **SPT 5.0** that lets a squad of players share quest progress.
 
-> **Beta** — expect rough edges. Back up `user/profiles` before first use.
+> **Beta** — expect rough edges. Back up `SPT_Runtime/user/profiles` before first use.
 
 ## Features
 
@@ -14,15 +14,15 @@ A server + client mod for **SPT 5.0** that lets a squad of players share quest p
 
 ## Requirements
 
-- **SPT 5.0.x** (server mod, installed in `user/mods/TeamQuests/`)
+- **SPT 5.0.x** (server mod, installed in `SPT_Runtime/user/mods/TeamQuests/`)
 - **Client plugin** (`BepInEx/plugins/TeamQuests/TeamQuests.Client.dll`) — every squad member should have the **same client version**
 - Optional: **Fika 3.0** for in-raid live sharing
 
 ## Installation
 
-1. **Back up `user/profiles`.**
-2. Extract the archive into your SPT folder (it contains `user/mods/TeamQuests/` and `BepInEx/plugins/TeamQuests/`).
-3. Optional — for Fika in-raid sharing, open `user/mods/fika-server/assets/configs/fika.jsonc` and set `"sharedQuestProgression": true` in the `client` section.
+1. **Back up `SPT_Runtime/user/profiles`.**
+2. Extract the archive into your SPT install folder (the folder that contains `SPT_Runtime/` and `BepInEx/`). The archive contains `SPT_Runtime/user/mods/TeamQuests/` and `BepInEx/plugins/TeamQuests/`.
+3. Optional — for Fika in-raid sharing, open `SPT_Runtime/user/mods/fika-server/assets/configs/fika.jsonc` and set `"sharedQuestProgression": true` in the `client` section.
 4. Start the server. Server log lines are tagged `[TeamQuests]`.
 
 ## Usage
@@ -33,7 +33,7 @@ A server + client mod for **SPT 5.0** that lets a squad of players share quest p
 
 ## Configuration
 
-`user/mods/TeamQuests/config.json`:
+`SPT_Runtime/user/mods/TeamQuests/config.json`:
 
 | Setting | Default | Description |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ dotnet build Server/TeamQuests.csproj -c Release -p:SptServerDir="C:\SPT\SPT_Run
 dotnet build Client/TeamQuests.Client.csproj -c Release -p:TarkovDir="C:\SPT"
 ```
 
-Package layout: `TeamQuests.dll` + `config.json` → `user/mods/TeamQuests/`; `TeamQuests.Client.dll` → `BepInEx/plugins/TeamQuests/`.
+Package layout: `TeamQuests.dll` + `config.json` → `SPT_Runtime/user/mods/TeamQuests/`; `TeamQuests.Client.dll` → `BepInEx/plugins/TeamQuests/`.
 
 ## License
 
