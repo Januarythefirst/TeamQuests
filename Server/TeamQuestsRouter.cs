@@ -69,6 +69,11 @@ public class TeamQuestsRouter : StaticRouter
             "/teamquests/choice",
             async (url, info, sessionId, output, ct) => await HandleChoice(url, info, sessionId)),
 
+        // 队长切换本队同步模式：false=个人对话（默认）；true=全同步（对话类任务与变量也跟队长）
+        new RouteAction<ModeRequest>(
+            "/teamquests/mode",
+            async (url, info, sessionId, output, ct) => await HandleMode(url, info, sessionId)),
+
         new RouteAction<KickRequest>(
             "/teamquests/kick",
             async (url, info, sessionId, output, ct) => await HandleKick(url, info, sessionId)),
@@ -132,6 +137,7 @@ public class TeamQuestsRouter : StaticRouter
                 Id = team.Id,
                 LeaderId = team.LeaderId,
                 Members = team.Members.Select(ProfileRefOf).ToList(),
+                FullSync = team.FullSync,
             };
         }
 
@@ -196,6 +202,12 @@ public class TeamQuestsRouter : StaticRouter
     private static ValueTask<string> HandleChoice(string url, ChoiceRequest info, MongoId sessionId)
     {
         var (ok, error) = _registry.ResolvePendingChoice(sessionId.ToString(), info?.Restore ?? false);
+        return Result(ok, error);
+    }
+
+    private static ValueTask<string> HandleMode(string url, ModeRequest info, MongoId sessionId)
+    {
+        var (ok, error) = _registry.SetFullSync(sessionId.ToString(), info?.FullSync ?? false);
         return Result(ok, error);
     }
 
@@ -298,6 +310,11 @@ public class TeamQuestsRouter : StaticRouter
         [JsonPropertyName("restore")] public bool Restore { get; set; }
     }
 
+    public sealed class ModeRequest : IRequestData
+    {
+        [JsonPropertyName("fullSync")] public bool FullSync { get; set; }
+    }
+
     public sealed class OpResponse
     {
         [JsonPropertyName("ok")] public bool Ok { get; set; }
@@ -329,6 +346,7 @@ public class TeamQuestsRouter : StaticRouter
         [JsonPropertyName("id")] public string Id { get; set; } = "";
         [JsonPropertyName("leaderId")] public string LeaderId { get; set; } = "";
         [JsonPropertyName("members")] public List<ProfileRef> Members { get; set; } = new();
+        [JsonPropertyName("fullSync")] public bool FullSync { get; set; }
     }
 
     public sealed class InviteView

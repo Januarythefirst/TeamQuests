@@ -75,6 +75,7 @@ internal static class Loc
         ["cannot_kick_self"] = ("不能移出自己（退出请用退出小队）", "You cannot kick yourself (use Leave Squad instead)"),
         ["target_not_in_team"] = ("对方不在小队中", "That player is not in your squad"),
         ["no_pending_choice"] = ("没有待处理的退队选择", "You have no pending leave choice"),
+        ["leader_only_mode"] = ("只有队长可以切换同步模式", "Only the leader can change the sync mode"),
     };
 
     /// <summary>服务端错误码 → 本地化文本；未知内容原样返回（兼容直接带文本的旧服务端）</summary>

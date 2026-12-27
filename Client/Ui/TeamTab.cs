@@ -315,6 +315,30 @@ internal static class TeamTab
                 y += 40f;
             }
             y += 10f;
+
+            // 同步模式：个人对话（默认）/ 全同步（队长可切换）
+            var modeText = team.FullSync
+                ? Loc.T("同步模式：全同步（对话也跟队长）", "Sync mode: Full sync (dialogues follow the leader)")
+                : Loc.T("同步模式：个人对话（各自体验剧情）", "Sync mode: Personal dialogues (everyone sees the story)");
+            UiKit.CreateText(root, "SyncMode", X, y, 470f, 24f, modeText, 15f, UiKit.Dim);
+            if (selfIsLeader)
+            {
+                if (team.FullSync)
+                {
+                    UiKit.CreateButton(root, "SyncModeToggle", BtnX, y - 3f, 170f, 30f, Loc.T("切换为个人对话", "Use personal dialogues"), () =>
+                    {
+                        TeamUiBehaviour.SubmitAction(() => ServerApi.SetMode(false), Loc.T("已切换为个人对话", "Switched to personal dialogues"));
+                    }, UiKit.BtnBg);
+                }
+                else
+                {
+                    UiKit.CreateButton(root, "SyncModeToggle", BtnX, y - 3f, 170f, 30f, Loc.T("切换为全同步", "Switch to full sync"), () =>
+                    {
+                        TeamUiBehaviour.SubmitAction(() => ServerApi.SetMode(true), Loc.T("已开启全同步", "Full sync enabled"));
+                    }, UiKit.BtnBg);
+                }
+            }
+            y += 40f;
         }
         else
         {

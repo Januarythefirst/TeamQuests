@@ -39,6 +39,9 @@ public static class QuestHooks
         // 退房结算：PMC（客户端上报的局内进度合并 / 局内完成任务自动结算）与 Scav→PMC 进度迁移
         Hook(typeof(LocationLifecycleService), "HandlePostRaidPmc", nameof(PostRaidPmcPrefix), nameof(PostRaidPmcPostfix));
         Hook(typeof(LocationLifecycleService), "MigrateScavQuestProgressToPmcProfile", nameof(ScavMigratePrefix), nameof(ScavMigratePostfix));
+
+        // 商人对话进度保存（对话 SetVariable → pmc.Variables）：全同步模式下镜像对话/全局变量
+        Hook(typeof(InventoryController), "SetDialogueProgress", nameof(SetDialogueProgressPrefix), nameof(SetDialogueProgressPostfix));
     }
 
     private static void Hook(Type type, string methodName, string prefixName, string postfixName)
@@ -111,4 +114,10 @@ public static class QuestHooks
         => _service?.SnapshotByPmc(pmcProfile);
     public static void ScavMigratePostfix(PmcData scavProfile, PmcData pmcProfile)
         => _service?.SyncAfterScavMigration(scavProfile, pmcProfile);
+
+    // ---- InventoryController.SetDialogueProgress(PmcData pmcData, SaveDialogueStateRequest request, MongoId sessionId, ItemEventRouterResponse output)
+    public static void SetDialogueProgressPrefix(PmcData pmcData, MongoId sessionId)
+        => _service?.Snapshot(sessionId.ToString(), pmcData);
+    public static void SetDialogueProgressPostfix(PmcData pmcData, MongoId sessionId)
+        => _service?.Sync(sessionId.ToString(), pmcData);
 }

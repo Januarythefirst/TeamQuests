@@ -48,6 +48,49 @@ public class QuestClassifier
         return _condToQuest!.TryGetValue(conditionId, out var qid) && IsDialogueQuest(qid);
     }
 
+    private Dictionary<string, string>? _endingQuestToEnding;
+
+    /// <summary>该任务是否是结局任务（endings.json 的某个结局条件里的 Quest target）</summary>
+    public bool IsEndingQuest(MongoId qid) => GetEndingIdForQuest(qid.ToString()) != null;
+
+    /// <summary>结局任务 → 结局 id（不是结局任务返回 null）</summary>
+    public string? GetEndingIdForQuest(string qid)
+    {
+        if (string.IsNullOrEmpty(qid)) return null;
+        EnsureEndingMap();
+        return _endingQuestToEnding!.TryGetValue(qid, out var endingId) ? endingId : null;
+    }
+
+    private void EnsureEndingMap()
+    {
+        if (_endingQuestToEnding != null) return;
+
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var elements = _templateTable.Endings?.Elements;
+            if (elements != null)
+            {
+                foreach (var el in elements)
+                {
+                    if (el?.Conditions == null) continue;
+                    foreach (var c in el.Conditions)
+                    {
+                        if (c == null || c.ConditionType != "Quest") continue;
+                        var target = c.Target?.Item;
+                        if (string.IsNullOrEmpty(target)) continue;
+                        map[target] = el.Id.ToString();
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // 模板缺失按非结局任务处理
+        }
+        _endingQuestToEnding = map;
+    }
+
     private HashSet<string> LoadDialogueConditions(string qid)
     {
         if (_dialogueConds.TryGetValue(qid, out var cached)) return cached;

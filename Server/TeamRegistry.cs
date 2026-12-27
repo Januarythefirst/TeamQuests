@@ -311,10 +311,11 @@ public class TeamRegistry
     // ================= 跟随 / 备份 =================
 
     /// <summary>
-    /// 成员入队：备份成员当前进度快照，然后把队长的进度整份复制给成员。
-    /// 但「对话类任务」（含 GlobalVariableValue 完成条件的）跳过：不复制完成态/计数/变量，对话留各人自己完成。
+    /// 成员入队（或切换全同步时）：备份成员当前进度快照，然后把队长的进度复制给成员。
+    /// 个人对话模式（默认）：跳过「对话类任务」（含 GlobalVariableValue 完成条件的），对话留各人自己完成；
+    /// 全同步模式：整份复制（含对话类任务、计数与对话变量）。
     /// </summary>
-    private void AlignMemberToLeaderLocked(string memberId, string leaderId, string teamId)
+    private void AlignMemberToLeaderLocked(string memberId, string leaderId, string teamId, bool overwriteBackup = true)
     {
         if (Eq(memberId, leaderId)) return;
         var memberPmc = GetPmc(memberId);
@@ -322,39 +323,81 @@ public class TeamRegistry
         if (memberPmc == null || leaderPmc == null) return;
 
         var memberSnap = TeamAlignment.Capture(memberPmc);
-        _data.Backups[memberId.ToLowerInvariant()] = new MemberBackup
+        var backupKey = memberId.ToLowerInvariant();
+        if (overwriteBackup || !_data.Backups.TryGetValue(backupKey, out var existing) || existing?.Snapshot == null)
         {
-            SessionId = memberId,
-            TeamId = teamId,
-            TakenAt = NowMs(),
-            PendingChoice = false,
-            Snapshot = memberSnap,
-        };
+            _data.Backups[backupKey] = new MemberBackup
+            {
+                SessionId = memberId,
+                TeamId = teamId,
+                TakenAt = NowMs(),
+                PendingChoice = false,
+                Snapshot = memberSnap,
+            };
+        }
 
+        bool fullSync = FindTeamByMember(memberId)?.FullSync == true;
         var leaderSnap = TeamAlignment.Capture(leaderPmc);
-        var merged = new QuestSnapshot();
+        QuestSnapshot merged;
 
-        // 1) 队长侧任务：跳过对话类任务（它们不跟随完成态）
-        foreach (var q in leaderSnap.Quests)
-            if (!_classifier.IsDialogueQuest(q.Qid)) merged.Quests.Add(q);
-        // 2) 成员自己的对话类任务保持原样
-        foreach (var q in memberSnap.Quests)
-            if (_classifier.IsDialogueQuest(q.Qid)) merged.Quests.Add(q);
+        if (fullSync)
+        {
+            // 全同步：任务 + 计数 + 对话变量整份跟队长
+            merged = leaderSnap;
+        }
+        else
+        {
+            merged = new QuestSnapshot();
 
-        // 3) 计数：队长的（跳过对话类任务的计数）+ 成员自己对话类任务的计数
-        foreach (var kv in leaderSnap.Counters)
-            if (!_classifier.IsConditionOfDialogueQuest(kv.Key)) merged.Counters[kv.Key] = kv.Value;
-        foreach (var kv in memberSnap.Counters)
-            if (_classifier.IsConditionOfDialogueQuest(kv.Key) && !merged.Counters.ContainsKey(kv.Key))
-                merged.Counters[kv.Key] = kv.Value;
+            // 1) 队长侧任务：跳过对话类任务（它们不跟随完成态）
+            foreach (var q in leaderSnap.Quests)
+                if (!_classifier.IsDialogueQuest(q.Qid)) merged.Quests.Add(q);
+            // 2) 成员自己的对话类任务保持原样
+            foreach (var q in memberSnap.Quests)
+                if (_classifier.IsDialogueQuest(q.Qid)) merged.Quests.Add(q);
 
-        // 4) 对话/全局变量保持成员自己的
-        merged.Variables = memberSnap.Variables;
+            // 3) 计数：队长的（跳过对话类任务的计数）+ 成员自己对话类任务的计数
+            foreach (var kv in leaderSnap.Counters)
+                if (!_classifier.IsConditionOfDialogueQuest(kv.Key)) merged.Counters[kv.Key] = kv.Value;
+            foreach (var kv in memberSnap.Counters)
+                if (_classifier.IsConditionOfDialogueQuest(kv.Key) && !merged.Counters.ContainsKey(kv.Key))
+                    merged.Counters[kv.Key] = kv.Value;
+
+            // 4) 对话/全局变量保持成员自己的
+            merged.Variables = memberSnap.Variables;
+        }
 
         TeamAlignment.Apply(memberPmc, merged);
-        _logger.Info($"[TeamQuests] {memberId} 入队，已备份原进度并跟随队长 {leaderId}（对话类任务保持各自进度）", null);
+        _logger.Info(fullSync
+            ? $"[TeamQuests] {memberId} 入队，已备份原进度并全同步跟随队长 {leaderId}（含对话类任务与变量）"
+            : $"[TeamQuests] {memberId} 入队，已备份原进度并跟随队长 {leaderId}（对话类任务保持各自进度）", null);
         PersistProfile(memberId);
         NotifyQuestsChanged(memberId);
+    }
+
+    /// <summary>队长切换本队同步模式：false=个人对话（默认），true=全同步（对话类任务/对话变量也跟队长）</summary>
+    public (bool ok, string? error) SetFullSync(string sessionId, bool fullSync)
+    {
+        lock (_lock)
+        {
+            var team = FindTeamByMember(sessionId);
+            if (team == null) return (false, "not_in_team");
+            if (!Eq(team.LeaderId, sessionId)) return (false, "leader_only_mode");
+            if (team.FullSync == fullSync) return (true, null);
+
+            team.FullSync = fullSync;
+            _logger.Info($"[TeamQuests] {sessionId} 把小队同步模式切换为 {(fullSync ? "全同步（含对话类任务与变量）" : "个人对话")}", null);
+
+            if (fullSync)
+            {
+                // 立刻把全员对齐到队长（不覆盖各自的入队前备份）
+                foreach (var m in team.Members.ToList())
+                    if (!Eq(m, team.LeaderId)) AlignMemberToLeaderLocked(m, team.LeaderId, team.Id, overwriteBackup: false);
+            }
+
+            SaveLocked();
+            return (true, null);
+        }
     }
 
     private void ApplyMemberChoiceLocked(string sessionId, bool restore)
@@ -447,6 +490,7 @@ public class TeamRegistry
         Id = t.Id,
         LeaderId = t.LeaderId,
         Members = new List<string>(t.Members),
+        FullSync = t.FullSync,
     };
 
     private static InviteData CloneInvite(InviteData i) => new()
@@ -574,6 +618,10 @@ public sealed class TeamData
 
     [JsonPropertyName("members")]
     public List<string> Members { get; set; } = new();
+
+    /// <summary>false=个人对话（默认，对话类任务各自做）；true=全同步（对话类任务与对话变量也跟队长）</summary>
+    [JsonPropertyName("fullSync")]
+    public bool FullSync { get; set; }
 }
 
 public sealed class InviteData

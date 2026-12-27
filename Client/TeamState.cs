@@ -18,6 +18,7 @@ public sealed class TeamView
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     [JsonPropertyName("leaderId")] public string LeaderId { get; set; } = "";
     [JsonPropertyName("members")] public List<ProfileRef> Members { get; set; } = new();
+    [JsonPropertyName("fullSync")] public bool FullSync { get; set; }
 }
 
 public sealed class InviteView
@@ -118,6 +119,11 @@ internal static class ServerApi
     public static string Kick(string targetId)
         => RequestHandler.PostJson("/teamquests/kick",
             JsonSerializer.Serialize(new Dictionary<string, object> { ["targetId"] = targetId }));
+
+    /// <summary>队长切换本队同步模式：fullSync=true 全同步（对话类任务/变量也跟队长），false 个人对话（默认）</summary>
+    public static string SetMode(bool fullSync)
+        => RequestHandler.PostJson("/teamquests/mode",
+            JsonSerializer.Serialize(new Dictionary<string, object> { ["fullSync"] = fullSync }));
 
     /// <summary>返回 null 表示成功，否则返回本地化后的错误文本（服务端发错误码，如 "target_in_team"）</summary>
     public static string ParseError(string respJson)

@@ -36,6 +36,7 @@ public class TeamQuestService
     private readonly EventOutputHolder _eventOutput;
     private readonly TeamRegistry _registry;
     private readonly QuestClassifier _classifier;
+    private readonly EndingController _endingController;
 
     private readonly MethodInfo _updateCounterMethod;
     private readonly MethodInfo _updateQuestStateMethod;
@@ -60,7 +61,8 @@ public class TeamQuestService
         TemplateTable templateTable,
         EventOutputHolder eventOutput,
         TeamRegistry registry,
-        QuestClassifier classifier)
+        QuestClassifier classifier,
+        EndingController endingController)
     {
         _logger = logger;
         _questController = questController;
@@ -70,6 +72,7 @@ public class TeamQuestService
         _eventOutput = eventOutput;
         _registry = registry;
         _classifier = classifier;
+        _endingController = endingController;
 
         _enabled = registry.Enabled;
         _log = registry.LogSync;
@@ -98,6 +101,10 @@ public class TeamQuestService
 
     public bool IsTeamMember(string sessionId)
         => _enabled && !string.IsNullOrEmpty(sessionId) && _registry.GetTeamMembers(sessionId) != null;
+
+    /// <summary>该玩家所在小队是否处于「全同步」模式（对话类任务与对话变量也跟队长；默认个人对话）</summary>
+    private bool IsFullSync(string sessionId)
+        => _registry.GetTeamOf(sessionId)?.FullSync == true;
 
     // ================= 补丁调用入口 =================
 
@@ -132,7 +139,7 @@ public class TeamQuestService
         _pendingSession = null;
 
         var after = TakeSnapshot(pmcData);
-        var diff = ComputeDiff(before, after);
+        var diff = ComputeDiff(before, after, IsFullSync(sessionId));
         if (diff == null) return;
 
         try
@@ -321,6 +328,7 @@ public class TeamQuestService
     {
         public Dictionary<string, QuestStateSnap> Quests = new();
         public Dictionary<string, CounterSnap> Counters = new();
+        public Dictionary<string, int> Variables = new();
     }
 
     private sealed class StatusChange
@@ -336,7 +344,9 @@ public class TeamQuestService
         /// <summary>questId -> (conditionId, 发起者变化后的计数绝对值)</summary>
         public Dictionary<string, List<(string condId, int afterValue)>> CounterChanges = new();
         public Dictionary<string, List<string>> CompletedAdded = new();
-        public bool IsEmpty => StatusChanges.Count == 0 && CounterChanges.Count == 0 && CompletedAdded.Count == 0;
+        /// <summary>对话/全局变量：varId -> 发起者变化后的值（仅全同步模式收集/镜像）</summary>
+        public Dictionary<string, int> VariableChanges = new();
+        public bool IsEmpty => StatusChanges.Count == 0 && CounterChanges.Count == 0 && CompletedAdded.Count == 0 && VariableChanges.Count == 0;
     }
 
     private static ProfileSnap TakeSnapshot(PmcData pmc)
@@ -371,10 +381,16 @@ public class TeamQuestService
             }
         }
 
+        if (pmc.Variables != null)
+        {
+            foreach (var kv in pmc.Variables)
+                snap.Variables[kv.Key.ToString()] = kv.Value;
+        }
+
         return snap;
     }
 
-    private QuestDiff? ComputeDiff(ProfileSnap before, ProfileSnap after)
+    private QuestDiff? ComputeDiff(ProfileSnap before, ProfileSnap after, bool includeVariables)
     {
         var diff = new QuestDiff();
 
@@ -411,6 +427,15 @@ public class TeamQuestService
             if (!diff.CounterChanges.TryGetValue(questId, out var list))
                 diff.CounterChanges[questId] = list = new List<(string condId, int afterValue)>();
             list.Add((kv.Key, kv.Value.Value));
+        }
+
+        if (includeVariables)
+        {
+            foreach (var kv in after.Variables)
+            {
+                if (before.Variables.TryGetValue(kv.Key, out var oldVal) && oldVal == kv.Value) continue;
+                diff.VariableChanges[kv.Key] = kv.Value;
+            }
         }
 
         return diff.IsEmpty ? null : diff;
@@ -462,12 +487,14 @@ public class TeamQuestService
         if (members == null) return false;
 
         bool modified = false;
+        var fullSync = IsFullSync(fromSessionId);
 
         foreach (var sc in diff.StatusChanges)
         {
             if (sc.New != QuestStatusEnum.Started) continue;
 
             var qid = new MongoId(sc.Qid);
+            if (_classifier.IsEndingQuest(qid)) continue; // 结局任务不回填（各自完成/全同步靠完成镜像）
             var pQs = FindQuestStatus(fromPmc, qid);
             if (pQs == null) continue;
 
@@ -512,7 +539,7 @@ public class TeamQuestService
                         pQs.CompletedConditions ??= new List<string>();
                         foreach (var c in tQs.CompletedConditions)
                         {
-                            if (_classifier.IsDialogueCondition(qid, c)) continue;
+                            if (!fullSync && _classifier.IsDialogueCondition(qid, c)) continue;
                             if (!pQs.CompletedConditions.Contains(c))
                             {
                                 pQs.CompletedConditions.Add(c);
@@ -535,6 +562,7 @@ public class TeamQuestService
     {
         var members = _registry.GetTeamMembers(fromSessionId);
         if (members == null) return;
+        var fullSync = IsFullSync(fromSessionId);
 
         foreach (var toId in members)
         {
@@ -556,7 +584,7 @@ public class TeamQuestService
             _mirroring = true;
             try
             {
-                ApplyToTeammate(fromSessionId, fromPmc, new MongoId(toId), tPmc, diff);
+                ApplyToTeammate(fromSessionId, fromPmc, new MongoId(toId), tPmc, diff, fullSync);
             }
             catch (Exception ex)
             {
@@ -572,9 +600,25 @@ public class TeamQuestService
         }
     }
 
-    private void ApplyToTeammate(string fromId, PmcData fromPmc, MongoId toSessionId, PmcData tPmc, QuestDiff diff)
+    private void ApplyToTeammate(string fromId, PmcData fromPmc, MongoId toSessionId, PmcData tPmc, QuestDiff diff, bool fullSync)
     {
         var toId = toSessionId.ToString();
+
+        // 结局任务：个人对话模式下各自选各自结局，不镜像（不自动接/不镜像进度/不完成）
+        bool SkipEnding(MongoId q) => !fullSync && _classifier.IsEndingQuest(q);
+
+        // 0) 对话/全局变量：仅全同步模式跟发起者（个人对话模式变量各自保留）
+        if (fullSync && diff.VariableChanges.Count > 0)
+        {
+            tPmc.Variables ??= new Dictionary<MongoId, int>();
+            foreach (var kv in diff.VariableChanges)
+            {
+                if (string.IsNullOrEmpty(kv.Key)) continue;
+                var vid = new MongoId(kv.Key);
+                if (!tPmc.Variables.TryGetValue(vid, out var cur) || cur != kv.Value)
+                    tPmc.Variables[vid] = kv.Value;
+            }
+        }
 
         // 1) 自动接任务：先同步 Started，后面的计数才有落点
         foreach (var sc in diff.StatusChanges)
@@ -582,6 +626,7 @@ public class TeamQuestService
             if (sc.New != QuestStatusEnum.Started) continue;
 
             var qid = new MongoId(sc.Qid);
+            if (SkipEnding(qid)) continue;
             var tQs = FindQuestStatus(tPmc, qid);
             if (tQs != null && (tQs.Status == QuestStatusEnum.Started
                                 || tQs.Status == QuestStatusEnum.AvailableForFinish
@@ -594,7 +639,7 @@ public class TeamQuestService
             try
             {
                 _questController.AcceptQuest(tPmc, new AcceptQuestRequestData { QuestId = qid }, toSessionId);
-                BackfillTeammateFromActor(fromPmc, tPmc, qid);
+                BackfillTeammateFromActor(fromPmc, tPmc, qid, fullSync);
                 if (_log) _logger.Info($"[TeamQuests] {toId} 自动接下 {sc.Qid}（跟 {fromId}）", null);
             }
             catch (Exception ex)
@@ -607,6 +652,7 @@ public class TeamQuestService
         foreach (var kv in diff.CounterChanges)
         {
             var qid = new MongoId(kv.Key);
+            if (SkipEnding(qid)) continue;
             var tQs = FindQuestStatus(tPmc, qid);
             if (tQs == null) continue;
             if (tQs.Status != QuestStatusEnum.Started && tQs.Status != QuestStatusEnum.AvailableForFinish) continue;
@@ -627,17 +673,18 @@ public class TeamQuestService
             }
         }
 
-        // 3) completedConditions 新增项（对话类任务的对话条件各自完成，不镜像）
+        // 3) completedConditions 新增项（个人对话模式下对话条件各自完成，不镜像；全同步全镜像）
         foreach (var kv in diff.CompletedAdded)
         {
             var qid = new MongoId(kv.Key);
+            if (SkipEnding(qid)) continue;
             var tQs = FindQuestStatus(tPmc, qid);
             if (tQs == null) continue;
 
             tQs.CompletedConditions ??= new List<string>();
             foreach (var cond in kv.Value)
             {
-                if (_classifier.IsDialogueCondition(qid, cond)) continue;
+                if (!fullSync && _classifier.IsDialogueCondition(qid, cond)) continue;
                 if (!tQs.CompletedConditions.Contains(cond)) tQs.CompletedConditions.Add(cond);
             }
         }
@@ -648,13 +695,14 @@ public class TeamQuestService
             if (sc.New == QuestStatusEnum.Started) continue;
 
             var qid = new MongoId(sc.Qid);
+            if (SkipEnding(qid)) continue;
             var tQs = FindQuestStatus(tPmc, qid);
             if (tQs == null) continue;
 
             if (sc.New == QuestStatusEnum.AvailableForFinish)
             {
-                // 对话类任务不跨人推进到「可交」状态（条件由本人完成）
-                if (_classifier.IsDialogueQuest(qid)) continue;
+                // 个人对话模式：对话类任务不跨人推进到「可交」状态（条件由本人完成）；全同步照常
+                if (!fullSync && _classifier.IsDialogueQuest(qid)) continue;
                 if (tQs.Status == QuestStatusEnum.Started)
                     _updateQuestStateMethod.Invoke(_questHelper, new object?[] { tPmc, QuestStatusEnum.AvailableForFinish, qid });
                 continue;
@@ -663,7 +711,32 @@ public class TeamQuestService
             if (sc.New == QuestStatusEnum.Success)
             {
                 if (tQs.Status != QuestStatusEnum.Started && tQs.Status != QuestStatusEnum.AvailableForFinish) continue;
-                if (_classifier.IsDialogueQuest(qid))
+
+                // 结局任务：全同步时替队友领同一结局（写 Ending + 结局奖励；ObtainEnding 会交出可交状态的任务）
+                var endingId = _classifier.GetEndingIdForQuest(qid);
+                if (endingId != null)
+                {
+                    if (!fullSync) continue;
+                    try
+                    {
+                        _endingController.ObtainEnding(toSessionId, new EndingRequest { EndingId = new MongoId(endingId) })
+                            .GetAwaiter().GetResult();
+                        if (_log) _logger.Info($"[TeamQuests] {toId} 同步结局 {endingId}（跟 {fromId}）", null);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Error($"[TeamQuests] 结局同步 {endingId} -> {toId} 失败: {ex}", ex);
+                    }
+                    var tNow = FindQuestStatus(tPmc, qid);
+                    if (tNow != null && tNow.Status != QuestStatusEnum.Success)
+                    {
+                        try { CompleteForTeammate(toSessionId, tPmc, qid); }
+                        catch (Exception ex) { _logger.Error($"[TeamQuests] 结局任务完成 {sc.Qid} -> {toId} 失败: {ex}", ex); }
+                    }
+                    continue;
+                }
+
+                if (!fullSync && _classifier.IsDialogueQuest(qid))
                 {
                     // 对话类任务：不强制完成，只把非对话进度（计数/非对话完成条件）同步给队友，对话各自去做
                     try
@@ -742,8 +815,9 @@ public class TeamQuestService
     }
 
     /// <summary>队友刚被自动接任务后：把发起者在该任务上的当前计数/已完成条件补给他</summary>
-    private void BackfillTeammateFromActor(PmcData fromPmc, PmcData tPmc, MongoId qid)
+    private void BackfillTeammateFromActor(PmcData fromPmc, PmcData tPmc, MongoId qid, bool fullSync)
     {
+        if (_classifier.IsEndingQuest(qid)) return; // 结局任务不回填
         var pQs = FindQuestStatus(fromPmc, qid);
         if (pQs == null) return;
 
@@ -753,7 +827,7 @@ public class TeamQuestService
             tQs.CompletedConditions ??= new List<string>();
             foreach (var c in pQs.CompletedConditions)
             {
-                if (_classifier.IsDialogueCondition(qid, c)) continue;
+                if (!fullSync && _classifier.IsDialogueCondition(qid, c)) continue;
                 if (!tQs.CompletedConditions.Contains(c)) tQs.CompletedConditions.Add(c);
             }
         }
