@@ -9,11 +9,11 @@ internal static class InvitePopup
     {
         var inviteId = inv.Id;
         UiPopups.ShowConfirm(
-            "组队邀请",
-            $"{inv.FromNickname} 邀请你加入小队",
-            "同意",
-            () => TeamUiBehaviour.SubmitAction(() => ServerApi.Respond(inviteId, true), "已加入小队"),
-            "拒绝",
+            Loc.T("组队邀请", "Squad invite"),
+            Loc.F("{0} 邀请你加入小队", "{0} invited you to join their squad", inv.FromNickname),
+            Loc.T("同意", "Accept"),
+            () => TeamUiBehaviour.SubmitAction(() => ServerApi.Respond(inviteId, true), Loc.T("已加入小队", "Joined the squad")),
+            Loc.T("拒绝", "Decline"),
             () => TeamUiBehaviour.SubmitAction(() => ServerApi.Respond(inviteId, false), null));
 
         Plugin.LogInfo($"[TeamQuests] 弹出组队邀请: {inv.FromNickname} ({inv.Id})");

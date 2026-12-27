@@ -49,7 +49,7 @@ public class TeamUiBehaviour : MonoBehaviour
             }
             catch (Exception ex)
             {
-                err = "网络错误: " + ex.Message;
+                err = Loc.T("网络错误: ", "Network error: ") + ex.Message;
             }
             _actionResults.Enqueue(new ActionResult { Error = err, Success = successFeedback });
         });
@@ -180,12 +180,12 @@ public class TeamUiBehaviour : MonoBehaviour
     private static void ShowPendingChoice()
     {
         UiPopups.ShowConfirm(
-            "小队已退出",
-            "你已不在小队中，退出时的任务进度怎么处理？",
-            "保留退队时的进度",
+            Loc.T("小队已退出", "Squad ended"),
+            Loc.T("你已不在小队中，退出时的任务进度怎么处理？", "You are no longer in a squad. What should happen to your quest progress?"),
+            Loc.T("保留退队时的进度", "Keep squad progress"),
             () => SubmitAction(() => ServerApi.ResolveChoice(false), null),
-            "恢复入队前的进度",
-            () => SubmitAction(() => ServerApi.ResolveChoice(true), "已恢复入队前的进度"),
+            Loc.T("恢复入队前的进度", "Restore pre-join progress"),
+            () => SubmitAction(() => ServerApi.ResolveChoice(true), Loc.T("已恢复入队前的进度", "Pre-join progress restored")),
             allowDismiss: false);
     }
 

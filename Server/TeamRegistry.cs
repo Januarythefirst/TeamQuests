@@ -127,8 +127,8 @@ public class TeamRegistry
     /// <summary>A 邀请 B。若 B 之前已向 A 发过邀请，视为直接接受（互相邀请=入队）。</summary>
     public (bool ok, string? error) Invite(string fromId, string toId)
     {
-        if (string.IsNullOrEmpty(fromId) || string.IsNullOrEmpty(toId)) return (false, "参数错误");
-        if (Eq(fromId, toId)) return (false, "不能邀请自己");
+        if (string.IsNullOrEmpty(fromId) || string.IsNullOrEmpty(toId)) return (false, "bad_request");
+        if (Eq(fromId, toId)) return (false, "self_invite");
 
         lock (_lock)
         {
@@ -137,7 +137,7 @@ public class TeamRegistry
             var fromTeam = FindTeamByMember(fromId);
             var toTeam = FindTeamByMember(toId);
             if (toTeam != null)
-                return (false, fromTeam != null && fromTeam.Id == toTeam.Id ? "对方已经在小队里" : "对方已加入其他小队");
+                return (false, fromTeam != null && fromTeam.Id == toTeam.Id ? "target_in_team" : "target_in_other_team");
 
             // 对方已经邀请过我 → 直接接受对方的邀请
             var reverse = _data.Invites.FirstOrDefault(i => Eq(i.FromId, toId) && Eq(i.ToId, fromId));
@@ -183,10 +183,10 @@ public class TeamRegistry
     private (bool ok, string? error) AcceptLocked(string responderId, string inviteId)
     {
         var inv = _data.Invites.FirstOrDefault(i => Eq(i.Id, inviteId));
-        if (inv == null) return (false, "邀请已失效");
-        if (!Eq(inv.ToId, responderId)) return (false, "这条邀请不是发给你的");
-        if (FindTeamByMember(responderId) != null) return (false, "你已在小队中");
-        if (FindTeamByMember(inv.FromId) == null && !ExistsProfile(inv.FromId)) return (false, "邀请人档案不存在");
+        if (inv == null) return (false, "invite_expired");
+        if (!Eq(inv.ToId, responderId)) return (false, "invite_not_yours");
+        if (FindTeamByMember(responderId) != null) return (false, "already_in_team");
+        if (FindTeamByMember(inv.FromId) == null && !ExistsProfile(inv.FromId)) return (false, "inviter_missing");
 
         var fromTeam = FindTeamByMember(inv.FromId);
         TeamData team;
@@ -221,8 +221,8 @@ public class TeamRegistry
         {
             PruneExpiredInvites();
             var inv = _data.Invites.FirstOrDefault(i => Eq(i.Id, inviteId));
-            if (inv == null) return (false, "邀请已失效");
-            if (!Eq(inv.ToId, responderId)) return (false, "这条邀请不是发给你的");
+            if (inv == null) return (false, "invite_expired");
+            if (!Eq(inv.ToId, responderId)) return (false, "invite_not_yours");
             _data.Invites.Remove(inv);
             SaveLocked();
             return (true, null);
@@ -235,7 +235,7 @@ public class TeamRegistry
         lock (_lock)
         {
             var team = FindTeamByMember(sessionId);
-            if (team == null) return (false, "你不在小队中");
+            if (team == null) return (false, "not_in_team");
 
             ApplyMemberChoiceLocked(sessionId, restore);
 
@@ -261,10 +261,10 @@ public class TeamRegistry
         lock (_lock)
         {
             var team = FindTeamByMember(actorId);
-            if (team == null) return (false, "你不在小队中");
-            if (!Eq(team.LeaderId, actorId)) return (false, "只有队长可以移出成员");
-            if (Eq(actorId, targetId)) return (false, "不能移出自己（退出请用退出小队）");
-            if (!team.Members.Any(m => Eq(m, targetId))) return (false, "对方不在小队中");
+            if (team == null) return (false, "not_in_team");
+            if (!Eq(team.LeaderId, actorId)) return (false, "leader_only_kick");
+            if (Eq(actorId, targetId)) return (false, "cannot_kick_self");
+            if (!team.Members.Any(m => Eq(m, targetId))) return (false, "target_not_in_team");
 
             team.Members.RemoveAll(m => Eq(m, targetId));
 
@@ -292,7 +292,7 @@ public class TeamRegistry
         {
             var key = sessionId.ToLowerInvariant();
             if (!_data.Backups.TryGetValue(key, out var backup) || backup == null || !backup.PendingChoice)
-                return (false, "没有待处理的退队选择");
+                return (false, "no_pending_choice");
 
             ApplyMemberChoiceLocked(sessionId, restore);
             SaveLocked();

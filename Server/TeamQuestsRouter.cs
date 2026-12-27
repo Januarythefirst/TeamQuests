@@ -167,8 +167,8 @@ public class TeamQuestsRouter : StaticRouter
     {
         var sid = sessionId.ToString();
         var target = info?.TargetId?.Trim();
-        if (string.IsNullOrEmpty(target)) return Fail("缺少目标");
-        if (!ProfileExists(target)) return Fail("目标档案不存在");
+        if (string.IsNullOrEmpty(target)) return Fail("missing_target");
+        if (!ProfileExists(target)) return Fail("target_not_found");
 
         var (ok, error) = _registry.Invite(sid, target);
         if (ok) _logger.Info($"[TeamQuests] {sid} 邀请 {target}", null);
@@ -179,7 +179,7 @@ public class TeamQuestsRouter : StaticRouter
     {
         var sid = sessionId.ToString();
         var inviteId = info?.InviteId?.Trim();
-        if (string.IsNullOrEmpty(inviteId)) return Fail("缺少邀请 id");
+        if (string.IsNullOrEmpty(inviteId)) return Fail("missing_invite_id");
 
         var (ok, error) = info!.Accept
             ? _registry.Accept(sid, inviteId)
@@ -218,7 +218,7 @@ public class TeamQuestsRouter : StaticRouter
     private static ValueTask<string> HandleKick(string url, KickRequest info, MongoId sessionId)
     {
         var target = info?.TargetId?.Trim();
-        if (string.IsNullOrEmpty(target)) return Fail("缺少目标");
+        if (string.IsNullOrEmpty(target)) return Fail("missing_target");
         var (ok, error) = _registry.Kick(sessionId.ToString(), target);
         return Result(ok, error);
     }

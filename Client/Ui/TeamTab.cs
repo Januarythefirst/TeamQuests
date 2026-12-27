@@ -115,7 +115,7 @@ internal static class TeamTab
                 try { loc.LocalizationKey = ""; } catch { }
                 try { loc.enabled = false; } catch { }
             }
-            label.text = "小队";
+            label.text = Loc.T("小队", "Squad");
         }
         else
         {
@@ -225,7 +225,7 @@ internal static class TeamTab
         UiKit.DestroyChildren(root);
 
         float y = 18f;
-        UiKit.CreateText(root, "Title", X, y, 400f, 36f, "小队", 26f, UiKit.White);
+        UiKit.CreateText(root, "Title", X, y, 400f, 36f, Loc.T("小队", "Squad"), 26f, UiKit.White);
         y += 44f;
 
         if (!string.IsNullOrEmpty(_feedback))
@@ -238,13 +238,13 @@ internal static class TeamTab
         var state = _state;
         if (state == null)
         {
-            UiKit.CreateText(root, "Loading", X, y, 500f, 24f, "正在读取小队信息…", 16f, UiKit.Dim);
+            UiKit.CreateText(root, "Loading", X, y, 500f, 24f, Loc.T("正在读取小队信息…", "Loading squad info…"), 16f, UiKit.Dim);
             return;
         }
 
         if (!state.Enabled)
         {
-            UiKit.CreateText(root, "Disabled", X, y, 860f, 24f, "服务端配置已禁用 TeamQuests（config.json enabled=false），任务进度不会同步。", 15f, UiKit.Dim);
+            UiKit.CreateText(root, "Disabled", X, y, 860f, 24f, Loc.T("服务端配置已禁用 TeamQuests（config.json enabled=false），任务进度不会同步。", "TeamQuests is disabled on the server (config.json enabled=false). Quest progress will not be synced."), 15f, UiKit.Dim);
             y += 30f;
         }
 
@@ -255,18 +255,18 @@ internal static class TeamTab
         // 收到的邀请
         if (invites.Count > 0 && team == null)
         {
-            UiKit.CreateText(root, "InviteTitle", X, y, 300f, 28f, "收到的邀请", 20f, UiKit.Gold);
+            UiKit.CreateText(root, "InviteTitle", X, y, 300f, 28f, Loc.T("收到的邀请", "Incoming invites"), 20f, UiKit.Gold);
             y += 32f;
             foreach (var inv in invites)
             {
                 if (inv == null) continue;
                 var invId = inv.Id;
-                UiKit.CreateText(root, "InvRow", RowTextX, y + 4f, 420f, 24f, $"{inv.FromNickname} 邀请你加入小队", 17f, UiKit.White);
-                UiKit.CreateButton(root, "Accept", BtnX, y, 78f, 30f, "同意", () =>
+                UiKit.CreateText(root, "InvRow", RowTextX, y + 4f, 420f, 24f, Loc.F("{0} 邀请你加入小队", "{0} invited you to a squad", inv.FromNickname), 17f, UiKit.White);
+                UiKit.CreateButton(root, "Accept", BtnX, y, 78f, 30f, Loc.T("同意", "Accept"), () =>
                 {
-                    TeamUiBehaviour.SubmitAction(() => ServerApi.Respond(invId, true), "已加入小队");
+                    TeamUiBehaviour.SubmitAction(() => ServerApi.Respond(invId, true), Loc.T("已加入小队", "Joined the squad"));
                 }, UiKit.BtnBgAccept);
-                UiKit.CreateButton(root, "Decline", BtnX + 88f, y, 78f, 30f, "拒绝", () =>
+                UiKit.CreateButton(root, "Decline", BtnX + 88f, y, 78f, 30f, Loc.T("拒绝", "Decline"), () =>
                 {
                     TeamUiBehaviour.SubmitAction(() => ServerApi.Respond(invId, false), null);
                 }, UiKit.BtnBg);
@@ -277,7 +277,7 @@ internal static class TeamTab
 
         if (team != null)
         {
-            UiKit.CreateText(root, "TeamTitle", X, y, 300f, 28f, "小队成员", 20f, UiKit.White);
+            UiKit.CreateText(root, "TeamTitle", X, y, 300f, 28f, Loc.T("小队成员", "Squad members"), 20f, UiKit.White);
             y += 32f;
             bool selfIsLeader = selfId == team.LeaderId;
             var members = team.Members ?? new List<ProfileRef>();
@@ -285,14 +285,14 @@ internal static class TeamTab
             {
                 if (m == null) continue;
                 var isLeader = m.Id == team.LeaderId;
-                var text = $"•  {m.Nickname}   Lv.{m.Level}" + (isLeader ? "   （队长）" : "");
+                var text = $"•  {m.Nickname}   Lv.{m.Level}" + (isLeader ? Loc.T("   （队长）", "   (Leader)") : "");
                 UiKit.CreateText(root, "Member", RowTextX, y + 3f, 430f, 24f, text, 17f, isLeader ? UiKit.Gold : UiKit.White);
                 if (selfIsLeader && m.Id != selfId)
                 {
                     var mid = m.Id;
-                    UiKit.CreateButton(root, "Kick", BtnX, y, 78f, 30f, "移出", () =>
+                    UiKit.CreateButton(root, "Kick", BtnX, y, 78f, 30f, Loc.T("移出", "Kick"), () =>
                     {
-                        TeamUiBehaviour.SubmitAction(() => ServerApi.Kick(mid), "已移出小队");
+                        TeamUiBehaviour.SubmitAction(() => ServerApi.Kick(mid), Loc.T("已移出小队", "Kicked from the squad"));
                     }, UiKit.BtnBgDanger);
                 }
                 y += 40f;
@@ -301,12 +301,12 @@ internal static class TeamTab
         }
         else
         {
-            UiKit.CreateText(root, "Hint", X, y, 860f, 24f, "你还没有小队。邀请其他玩家，组队后相同任务的进度会自动共享。", 16f, UiKit.Dim);
+            UiKit.CreateText(root, "Hint", X, y, 860f, 24f, Loc.T("你还没有小队。邀请其他玩家，组队后相同任务的进度会自动共享。", "You are not in a squad yet. Invite other players — once you form a squad, progress on shared quests is synced automatically."), 16f, UiKit.Dim);
             y += 34f;
         }
 
         // 可邀请玩家
-        UiKit.CreateText(root, "InvitePlayersTitle", X, y, 300f, 28f, "邀请其他玩家", 20f, UiKit.White);
+        UiKit.CreateText(root, "InvitePlayersTitle", X, y, 300f, 28f, Loc.T("邀请其他玩家", "Invite players"), 20f, UiKit.White);
         y += 32f;
 
         var memberIds = new HashSet<string>((team?.Members ?? new List<ProfileRef>())
@@ -323,13 +323,13 @@ internal static class TeamTab
             UiKit.CreateText(root, "Player", RowTextX, y + 3f, 430f, 24f, $"•  {p.Nickname}   Lv.{p.Level}", 17f, UiKit.White);
             if (sent.Any(s => s != null && s.ToId == pid))
             {
-                UiKit.CreateText(root, "Sent", BtnX, y + 6f, 220f, 22f, "已邀请，等待回应", 14f, UiKit.Dim);
+                UiKit.CreateText(root, "Sent", BtnX, y + 6f, 220f, 22f, Loc.T("已邀请，等待回应", "Invited, waiting for reply"), 14f, UiKit.Dim);
             }
             else
             {
-                UiKit.CreateButton(root, "Invite", BtnX, y, 78f, 30f, "邀请", () =>
+                UiKit.CreateButton(root, "Invite", BtnX, y, 78f, 30f, Loc.T("邀请", "Invite"), () =>
                 {
-                    TeamUiBehaviour.SubmitAction(() => ServerApi.Invite(pid), "已发送邀请");
+                    TeamUiBehaviour.SubmitAction(() => ServerApi.Invite(pid), Loc.T("已发送邀请", "Invite sent"));
                 }, UiKit.BtnBg);
             }
             y += 40f;
@@ -337,22 +337,24 @@ internal static class TeamTab
         }
         if (shown == 0)
         {
-            UiKit.CreateText(root, "NoPlayers", RowTextX, y, 400f, 24f, "没有其他可邀请的玩家", 15f, UiKit.Dim);
+            UiKit.CreateText(root, "NoPlayers", RowTextX, y, 400f, 24f, Loc.T("没有其他可邀请的玩家", "No other players to invite"), 15f, UiKit.Dim);
             y += 34f;
         }
 
         if (team != null)
         {
             y += 10f;
-            UiKit.CreateButton(root, "Leave", X, y, 110f, 32f, "退出小队", () =>
+            UiKit.CreateButton(root, "Leave", X, y, 110f, 32f, Loc.T("退出小队", "Leave squad"), () =>
             {
                 UiPopups.ShowConfirm(
-                    "退出小队",
-                    "退出后任务进度怎么处理？\n保留队伍进度：维持现在的进度\n恢复入队前进度：回到入队前的状态",
-                    "保留队伍进度",
-                    () => TeamUiBehaviour.SubmitAction(() => ServerApi.Leave(false), "已退出小队"),
-                    "恢复入队前进度",
-                    () => TeamUiBehaviour.SubmitAction(() => ServerApi.Leave(true), "已退出小队，已恢复入队前进度"));
+                    Loc.T("退出小队", "Leave squad"),
+                    Loc.T(
+                        "退出后任务进度怎么处理？\n保留队伍进度：维持现在的进度\n恢复入队前进度：回到入队前的状态",
+                        "What should happen to your quest progress?\nKeep squad progress: stay at the current progress\nRestore pre-join progress: go back to your state before joining"),
+                    Loc.T("保留队伍进度", "Keep squad progress"),
+                    () => TeamUiBehaviour.SubmitAction(() => ServerApi.Leave(false), Loc.T("已退出小队", "Left the squad")),
+                    Loc.T("恢复入队前进度", "Restore pre-join progress"),
+                    () => TeamUiBehaviour.SubmitAction(() => ServerApi.Leave(true), Loc.T("已退出小队，已恢复入队前进度", "Left the squad — pre-join progress restored")));
             }, UiKit.BtnBgDanger);
             y += 46f;
         }

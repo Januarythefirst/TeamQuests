@@ -119,18 +119,18 @@ internal static class ServerApi
         => RequestHandler.PostJson("/teamquests/kick",
             JsonSerializer.Serialize(new Dictionary<string, object> { ["targetId"] = targetId }));
 
-    /// <summary>返回 null 表示成功，否则返回错误文本</summary>
+    /// <summary>返回 null 表示成功，否则返回本地化后的错误文本（服务端发错误码，如 "target_in_team"）</summary>
     public static string ParseError(string respJson)
     {
         try
         {
             var r = JsonSerializer.Deserialize<OpResponse>(respJson, ReadOpts);
-            if (r == null) return "操作失败（空响应）";
-            return r.Ok ? null : (r.Error ?? "操作失败");
+            if (r == null) return Loc.T("操作失败（空响应）", "Operation failed (empty response)");
+            return r.Ok ? null : Loc.Error(r.Error);
         }
         catch
         {
-            return "操作失败（响应解析失败）";
+            return Loc.T("操作失败（响应解析失败）", "Operation failed (bad response)");
         }
     }
 }
