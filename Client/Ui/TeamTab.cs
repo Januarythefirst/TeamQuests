@@ -4,6 +4,7 @@ using System.Linq;
 using EFT.UI;
 using Il2CppInterop.Runtime;
 using TeamQuests.Client.Components;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -24,6 +25,7 @@ internal static class TeamTab
     private static TasksScreen _screen;
     private static GameObject _tabGo;
     private static AnimatedToggle _tabToggle;
+    private static TextMeshProUGUI _tabLabel;
     private static GameObject _panelGo;
     private static StateDto _state;
     private static string _feedback;
@@ -47,6 +49,7 @@ internal static class TeamTab
     public static void Tick()
     {
         if (!_built) return;
+        RefreshTabLabel();
         if (_panelGo != null && _panelGo.activeSelf)
         {
             // 防御：万一任务页自身逻辑把原面板又激活了，再藏回去
@@ -78,6 +81,7 @@ internal static class TeamTab
             _built = false;
             _tabGo = null;
             _tabToggle = null;
+            _tabLabel = null;
             _panelGo = null;
             _pendingRender = true;
             Build(screen);
@@ -115,6 +119,7 @@ internal static class TeamTab
                 try { loc.LocalizationKey = ""; } catch { }
                 try { loc.enabled = false; } catch { }
             }
+            _tabLabel = label;
             label.text = Loc.T("小队", "Squad");
         }
         else
@@ -168,6 +173,18 @@ internal static class TeamTab
         try
         {
             Plugin.LogInfo($"[TeamQuests] 面板父节点: {parent.name} (screen={screen.name})");
+        }
+        catch { }
+    }
+
+    /// <summary>页签文字跟随游戏当前语言（游戏内切语言不重启时，建页签时写死的文字要能跟着变）</summary>
+    private static void RefreshTabLabel()
+    {
+        if (_tabLabel == null) return;
+        try
+        {
+            var want = Loc.T("小队", "Squad");
+            if (_tabLabel.text != want) _tabLabel.text = want;
         }
         catch { }
     }

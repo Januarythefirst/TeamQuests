@@ -6,7 +6,7 @@ namespace TeamQuests.Client;
 /// <summary>界面文案本地化：按游戏当前语言（EFT.LocalizationManager.Culture，如 en / ch）在中文/英文间切换</summary>
 internal static class Loc
 {
-    private static bool _logged;
+    private static int _lastLogged = -1;
 
     public static bool IsChinese
     {
@@ -21,7 +21,7 @@ internal static class Loc
                 {
                     var c = culture.ToLowerInvariant();
                     var zh = c == "ch" || c.StartsWith("zh");
-                    LogOnce(zh, culture);
+                    LogLanguage(zh, culture);
                     return zh;
                 }
             }
@@ -39,15 +39,16 @@ internal static class Loc
             {
                 zhOs = false;
             }
-            LogOnce(zhOs, "systemLanguage");
+            LogLanguage(zhOs, "systemLanguage");
             return zhOs;
         }
     }
 
-    private static void LogOnce(bool zh, string source)
+    private static void LogLanguage(bool zh, string source)
     {
-        if (_logged) return;
-        _logged = true;
+        var v = zh ? 1 : 0;
+        if (_lastLogged == v) return;
+        _lastLogged = v;
         try { Plugin.LogInfo($"[TeamQuests] 界面语言: {(zh ? "中文" : "English")}（{source}）"); } catch { }
     }
 
