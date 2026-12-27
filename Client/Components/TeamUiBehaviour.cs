@@ -113,10 +113,17 @@ public class TeamUiBehaviour : MonoBehaviour
     }
 
     /// <returns>状态版本是否变化（或首次拿到）</returns>
+    private StateDto _lastState;
+
     private bool ApplyPollResult(string json)
     {
         if (json == null) return false;
-        if (json == _lastJson) return false;
+        if (json == _lastJson)
+        {
+            // 状态没变也重试弹窗：战局里收到的邀请/被移出，回菜单后要能补弹
+            if (_lastState != null) CheckPopups(_lastState);
+            return false;
+        }
         _lastJson = json;
 
         StateDto state;
@@ -130,6 +137,7 @@ public class TeamUiBehaviour : MonoBehaviour
             return false;
         }
         if (state == null) return false;
+        _lastState = state;
 
         bool versionChanged = state.Version != _stateVersion;
         if (state.Version > 0) _stateVersion = state.Version;
@@ -148,19 +156,27 @@ public class TeamUiBehaviour : MonoBehaviour
             QuestRefresher.Request();
         }
 
-        // 新邀请 → 原版确认弹窗；作废的邀请从已弹记录里移除
+        CheckPopups(state);
+
+        return versionChanged;
+    }
+
+    /// <summary>新邀请弹原版确认框；待选择的退队进度弹二选一。不在主菜单（战局/过渡期）先不弹也不标记，之后每次轮询重试</summary>
+    private void CheckPopups(StateDto state)
+    {
+        if (state == null) return;
+
         var invites = state.Invites ?? new List<InviteView>();
         _popupShownInvites.RemoveWhere(id => !invites.Any(i => i.Id == id));
         foreach (var inv in invites)
         {
             if (inv == null || string.IsNullOrEmpty(inv.Id)) continue;
             if (_popupShownInvites.Contains(inv.Id)) continue;
-            if (!CanShowPopup()) continue; // 战局里先不弹也不标记，回菜单后补弹
+            if (!CanShowPopup()) continue; // 战局里先不弹也不标记，回菜单后再试
             _popupShownInvites.Add(inv.Id);
             InvitePopup.Show(inv);
         }
 
-        // 被移出/队伍解散 → 下次登录问：保留退队时进度还是恢复入队前进度
         if (state.PendingChoice)
         {
             if (!_choicePromptShown && CanShowPopup())
@@ -173,8 +189,6 @@ public class TeamUiBehaviour : MonoBehaviour
         {
             _choicePromptShown = false;
         }
-
-        return versionChanged;
     }
 
     private static void ShowPendingChoice()
@@ -193,9 +207,8 @@ public class TeamUiBehaviour : MonoBehaviour
     {
         try
         {
-            if (!Singleton<PreloaderUI>.Instantiated) return false;
-            if (Singleton<GameWorld>.Instantiated) return false; // 战局/藏身处里不弹，回菜单再说
-            return true;
+            // 与任务热刷新同一判据：主菜单才弹（不能再用 GameWorld.Instantiated——EFT 5.0 交互式主菜单里它也为 true）
+            return QuestRefresher.InMainMenu();
         }
         catch
         {

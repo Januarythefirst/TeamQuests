@@ -68,7 +68,7 @@ internal static class QuestRefresher
         // 2) 有待刷新且空闲 → 发起（只在主菜单：不在战局/藏身处里；失败退避）
         if (_pending && _task == null && _jsonTask == null)
         {
-            if (Time.unscaledTime >= _nextAttemptAt && CanRefresh())
+            if (Time.unscaledTime >= _nextAttemptAt && InMainMenu())
             {
                 _pending = false;
                 Start();
@@ -82,7 +82,7 @@ internal static class QuestRefresher
                 {
                     var pre = Singleton<PreloaderUI>.Instantiated;
                     var gw = Singleton<GameWorld>.Instantiated;
-                    detail = $"canRefresh={CanRefresh()} preloader={pre} gameWorld={gw} fikaInRaid={FikaInRaid()} updater={HasProfileUpdater()} wait={(int)Math.Max(0, _nextAttemptAt - Time.unscaledTime)}s retries={_retries}";
+                    detail = $"canRefresh={InMainMenu()} preloader={pre} gameWorld={gw} fikaInRaid={FikaInRaid()} updater={HasProfileUpdater()} wait={(int)Math.Max(0, _nextAttemptAt - Time.unscaledTime)}s retries={_retries}";
                 }
                 catch (Exception ex)
                 {
@@ -94,12 +94,12 @@ internal static class QuestRefresher
     }
 
     /// <summary>
-    /// 是否可以热刷新。注意：**不能再用 GameWorld.Instantiated 判“在战局”**——
+    /// 是否在主菜单（可安全热刷新/弹窗）。注意：**不能再用 GameWorld.Instantiated 判“在战局”**——
     /// EFT 5.0 里出战局后的交互式主菜单/剧情对话过场也会让它一直为 true（v5.9 日志实证）。
     /// 现在的判据：PreloaderUI 在（主菜单） && 不在 Fika 联机局（FikaGlobals.IsInRaid，反射） && 菜单档案的
     /// ProfileUpdatesHandler 已注册（_profileUpdaters 非空；战局中/切场景过渡期为空）。
     /// </summary>
-    private static bool CanRefresh()
+    public static bool InMainMenu()
     {
         try
         {
