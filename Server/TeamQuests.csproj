@@ -7,6 +7,7 @@
     <Nullable>enable</Nullable>
     <OutputType>Library</OutputType>
     <Version>5.0.1-beta.1</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <AssemblyName>TeamQuests</AssemblyName>
     <Title>TeamQuests Server Module</Title>
     <Authors>january</Authors>

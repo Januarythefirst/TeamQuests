@@ -10,7 +10,7 @@ public record TeamQuestsMetadata : IModMetadata
 
     public string Author { get; init; } = "january";
 
-    public SemanticVersioning.Version Version { get; init; } = SemanticVersioning.Version.Parse("5.0.1-beta.1");
+    public SemanticVersioning.Version Version { get; init; } = new("5.0.1-beta.1");
 
     public SemanticVersioning.Range SptVersion { get; init; } = SemanticVersioning.Range.Parse("~5.0.0");
 

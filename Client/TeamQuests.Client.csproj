@@ -6,6 +6,7 @@
     <RootNamespace>TeamQuests.Client</RootNamespace>
     <Description>TeamQuests client - squad tab in Tasks screen + invite popup (SPT 5.0)</Description>
     <Version>5.0.1-beta.1</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <Deterministic>true</Deterministic>
