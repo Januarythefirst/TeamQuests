@@ -10,7 +10,7 @@ using UnityEngine;
 namespace TeamQuests.Client;
 
 [BepInPlugin("com.january.teamquests", "january-TeamQuests", BuildInfo.Version)]
-[BepInDependency("com.sptushonka.custom", "5.0.0")]
+[BepInDependency("com.sptushonka.custom", "~5.0.0")]
 public class Plugin : BasePlugin
 {
     public static Plugin Instance { get; private set; }
