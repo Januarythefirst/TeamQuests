@@ -420,13 +420,17 @@ public class TeamRegistry
         _data.Backups.Remove(key);
     }
 
-    /// <summary>主动把档案写盘（我们直接改内存档案后调用；失败只记日志）</summary>
+    /// <summary>
+    /// 主动把档案写盘并等写完（我们直接改内存档案后调用；失败只记日志）。
+    /// 必须同步等写完：SPT 5.0 的任务完成/交付路径不写盘，只有 60s 周期保存，关服也不落盘；
+    /// 不等写完就返回的话，关服时会出现一边已写盘一边回档（issue #1）。
+    /// </summary>
     public void PersistProfile(string sessionId)
     {
         try
         {
             var id = new SPTarkov.Server.Core.Models.Common.MongoId(sessionId);
-            _ = _saveServer.SaveProfileAsync(id);
+            _saveServer.SaveProfileAsync(id).GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {

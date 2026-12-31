@@ -140,18 +140,23 @@ public class TeamQuestService
 
         var after = TakeSnapshot(pmcData);
         var diff = ComputeDiff(before, after, IsFullSync(sessionId));
-        if (diff == null) return;
+        if (diff != null)
+        {
+            try
+            {
+                if (BackfillStartedFromTeam(sessionId, pmcData, diff))
+                    _registry.NotifyQuestsChanged(sessionId);
+                ApplyDiff(sessionId, pmcData, diff);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"[TeamQuests] sync {sessionId} failed: {ex}", ex);
+            }
+        }
 
-        try
-        {
-            if (BackfillStartedFromTeam(sessionId, pmcData, diff))
-                _registry.NotifyQuestsChanged(sessionId);
-            ApplyDiff(sessionId, pmcData, diff);
-        }
-        catch (Exception ex)
-        {
-            _logger.Error($"[TeamQuests] sync {sessionId} failed: {ex}", ex);
-        }
+        // 发起者自己的改动（任务完成/交付等）SPT 不会立刻写盘，只有 60s 周期保存且关服不落盘：
+        // 这里同步写盘，保证共享完成返回前发起者与队友双方档案都已落盘（issue #1）
+        _registry.PersistProfile(sessionId);
     }
 
     /// <summary>没有 pmcData 参数的补丁（主线完成/失败）用：自己按 sessionId 取 PMC 档案</summary>
